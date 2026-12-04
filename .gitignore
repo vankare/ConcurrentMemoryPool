@@ -1,0 +1,3 @@
+**/test/*
+!**/test/*.cc
+!**/test/Makefile
