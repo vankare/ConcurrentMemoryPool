@@ -1,9 +1,39 @@
-#pragma once
 #include "ThreadCache.h"
+#include "CentralCache.h"
+#include "Common.h"
+#include <algorithm>
 
+/*
+ * index: 哈希桶位置
+ * size: 小内存块大小
+ */
 void* ThreadCache::FetchFromCentralCache(size_t index, size_t size)
 {
-    return nullptr;
+    /*
+     * NumMoveSize 设置范围为 [2, 512]
+     * 如果没有达到上限, 每次缓慢增长
+     */
+    size_t batchNum = std::min(_freeList[index].MaxSize(), SizeClass::NumMoveSize(size));
+
+    if(batchNum == _freeList[index].MaxSize())
+    {
+        _freeList[index].MaxSize() += 1;
+        batchNum += 1;
+    }
+
+    void* start = nullptr;
+    void* end   = nullptr;
+    size_t actualNum = CentralCache::GetInStance()->FetchRangeObj(start, end, batchNum, size);
+    assert(actualNum > 0);
+
+
+    if(actualNum > 1)
+    {
+        // 只申请到多个个内存对象
+        _freeList[index].PushRange(NextObj(start), end);
+    }
+
+    return start;
 }
 
 void* ThreadCache::Allocate(size_t size)
@@ -11,12 +41,12 @@ void* ThreadCache::Allocate(size_t size)
     size_t bytes = SizeClass::AlignSize(size);
     size_t index = SizeClass::Index(bytes);
 
-    if(_freelist[index].Empty())
+    if(_freeList[index].Empty())
     {
-        FetchFromCentralCache(index, size);
+        return FetchFromCentralCache(index, bytes);
     }
 
-    return _freelist[index].Pop();
+    return _freeList[index].Pop();
 
 }
 
@@ -26,5 +56,5 @@ void ThreadCache::Deallocate(void* ptr, size_t size)
     size_t bytes = SizeClass::AlignSize(size);
     size_t index = SizeClass::Index(bytes);
 
-    _freelist[index].Push(ptr);
+    _freeList[index].Push(ptr);
 }

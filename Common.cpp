@@ -1,38 +1,39 @@
 #include "Common.h"
 
 
-inline void*& NextObj(void* obj)
-{
-    return *(void**)obj;
-}
 
 void* FreeList::Pop()
 {
-    assert(_freelist);
+    assert(_freeList);
 
     // 头删
-    void* ret = _freelist;
-    _freelist = NextObj(_freelist);
-
-    _size--;
+    void* ret = _freeList;
+    _freeList = NextObj(_freeList);
 
     return ret;
 }
 
 void FreeList::Push(void* obj)
 {
-    assert(_freelist);
+    assert(_freeList);
 
     // 头插
-    NextObj(obj) = _freelist;
-    _freelist = obj;
-
-    _size++;
+    NextObj(obj) = _freeList;
+    _freeList = obj;
 }
 
 bool FreeList::Empty()
 {
-    return _freelist == nullptr;
+    return _freeList == nullptr;
+}
+
+void FreeList::PushRange(void* start, void* end)
+{
+    assert(start);
+    assert(end);
+
+    NextObj(end) = NextObj(_freeList);
+    _freeList = start;
 }
 
 
@@ -101,4 +102,87 @@ size_t SizeClass::AlignSize(size_t size)
     {
         assert(false);
     }
+}
+
+size_t SizeClass::NumMovePage(size_t size)
+{
+    size_t num = SizeClass::NumMoveSize(size);
+
+    size_t npage = num * size;
+
+    npage >>= PAGE_SHIFT;
+    if(npage == 0)
+    {
+        npage = 1;
+    }
+
+    return npage;
+}
+
+void SpanList::Insert(Span* pos, Span* newSpan)
+{
+    assert(pos);
+    assert(newSpan);
+
+    Span* prev = pos;
+    Span* next = pos->_next;
+
+    newSpan->_next = next;
+    next->_prev = newSpan;
+
+    newSpan->_prev = prev;
+    prev->_next = newSpan;
+}
+
+void SpanList::PushFront(Span* span)
+{
+    Insert(Begin(), span);
+}
+
+void SpanList::Erase(Span* pos)
+{
+    assert(pos);
+    assert(pos != _head);
+
+    Span* prev = pos->_prev;
+    Span* next = pos->_next;
+
+    prev->_next = next;
+    next->_prev = prev;
+}
+
+bool SpanList::Empty() 
+{
+    return _head->_next == _head;
+}
+
+Span* SpanList::Front()
+{
+    return _head->_next;
+}
+
+Span* SpanList::PopFront()
+{
+    Span* span = Begin(); 
+    Erase(span);
+    return span;
+}
+
+
+size_t SizeClass::NumMoveSize(size_t size)
+{
+    assert(size < MAX_BYTES);
+    size_t sz = MAX_BYTES / size;
+    
+    // 上下限
+    if(sz < 2)
+    {
+        sz = 2;
+    }
+    else if(sz > 512)
+    {
+        sz = 512;
+    }
+
+    return sz;
 }

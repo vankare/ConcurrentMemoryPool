@@ -1,5 +1,5 @@
-test: test.cc
-	@g++ -o $@ $^ -lgtest -lpthread
+test: test.cc ../*.cpp
+	@g++ -O0 -g -o $@ $^ -lgtest -lpthread
 
 .PHONY: clean
 clean: 

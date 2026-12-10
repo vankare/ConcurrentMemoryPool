@@ -11,7 +11,7 @@ public:
     // 从中心缓存获取内存
     void* FetchFromCentralCache(size_t index, size_t size);
 private:
-    FreeList _freelist[N_FREE_LIST];   // 哈希桶
+    FreeList _freeList[N_FREE_LIST];   // 哈希桶
 };
 
 // 线程局部存储
