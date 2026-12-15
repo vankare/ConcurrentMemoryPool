@@ -3,6 +3,7 @@
 #include <thread>
 #include <cassert>
 #include <stddef.h>
+#include <unordered_map>
 
 // 哈希桶数量
 static const int N_FREE_LIST = 209;
@@ -81,15 +82,20 @@ class FreeList
 public:
     FreeList()
         :_freeList(nullptr)
+        ,_maxSize(0)
+        ,_size(0)
     {  }
     void* Pop();
     void Push(void* obj);
-    void PushRange(void* start, void* end);
+    void PushRange(void* start, void* end, size_t size);
+    void PopRange(void*& start, void*& end, size_t bytes);
     bool Empty();
-    size_t& MaxSize() { return _size; }   // 返回引用, 可修改
+    size_t& MaxSize() { return _maxSize; }   // 返回引用, 可修改
+    size_t Size() const { return _size; }    
 private:
-    void* _freeList;  // 自由链表
-    size_t _size;     // 自由链表有节点
+    void* _freeList;     // 自由链表
+    size_t _maxSize;     // 自由链表最多能有节点数量
+    size_t _size;        // 自由节点数量
 };
 
 class SizeClass
@@ -125,6 +131,8 @@ struct Span
     Span* _prev = nullptr;        // 双向链表结构
     void* _freeList = nullptr;    // 空余对象链表头
     size_t _objSize = 0;          // 小对象大小
+    size_t _useCount = 0;         // 使用数量
+    bool _isUse = false;          // 是否正在使用
 };
 
 class SpanList

@@ -11,7 +11,8 @@ public:
     Span* GetOneSpan(SpanList& spanList, size_t size);
     // 从centralcache获取一定数量的对象给threadcache
     size_t FetchRangeObj(void*& start, void*& end, size_t batchNum, size_t size);
-
+    // 释放内存对象到central cache
+    void ReleaseObjToSpan(void* ptr, size_t size);
 private:
     CentralCache() {};
     CentralCache(const CentralCache&) = delete;

@@ -5,24 +5,25 @@
 
 CentralCache CentralCache::_sInist;
 
+/*
+ * 获取一个span, 其小对象大小为size
+ */
 Span* CentralCache::GetOneSpan(SpanList& spanList, size_t size)
 {
     assert(size <= MAX_BYTES);
 
     // 遍历spanList, 找一个非空Span
+    Span* it = spanList.Begin();
+    while(it != spanList.End())
     {
-        std::unique_lock<std::mutex> lock(spanList._mtx);
-        Span* it = spanList.Begin();
-        while(it != spanList.End())
+        if(it->_freeList)
         {
-            if(it->_freeList)
-            {
-                return it;
-            }
-            else
-            {
-                it = it->_next;
-            }
+            it->_isUse = true;
+            return it;
+        }
+        else
+        {
+            it = it->_next;
         }
     }
 
@@ -30,7 +31,14 @@ Span* CentralCache::GetOneSpan(SpanList& spanList, size_t size)
     Span* span = nullptr;
     {    
         std::unique_lock<std::mutex> lockPage(PageCache::_mtx);
+
+        _mtx.unlock();
         span = PageCache::GetInStance()->NewSpan(SizeClass::NumMovePage(size));
+        _mtx.lock();
+
+        spanList.PushFront(span);
+        span->_isUse = true;
+        span->_objSize = size;
     }
 
     // 将span下的内存切割成链表
@@ -39,9 +47,9 @@ Span* CentralCache::GetOneSpan(SpanList& spanList, size_t size)
     span->_freeList = start;
     void* end = start + bytes;
 
-    start += size;
     char* tail = start;
-    while(tail < end)
+    start += size;
+    while(start < end)
     {
         NextObj(tail) = start;
         tail = (char*)(NextObj(tail));
@@ -61,14 +69,16 @@ size_t CentralCache::FetchRangeObj(void*& start, void*& end, size_t batchNum, si
 {
     size_t index = SizeClass::Index(size);
 
+    std::unique_lock<std::mutex> lock(_spanList[index]._mtx);
     // 获取一个span 对象
     Span* spanObj = GetOneSpan(_spanList[index], size);
+
     assert(spanObj);
     assert(spanObj->_freeList);
 
     start = spanObj->_freeList;
     end = start;
-    int i = 0;
+    size_t i = 0;
     while(i < batchNum - 1 && NextObj(end) != nullptr)
     {
         i++;
@@ -77,5 +87,43 @@ size_t CentralCache::FetchRangeObj(void*& start, void*& end, size_t batchNum, si
     spanObj->_freeList = NextObj(end);
     NextObj(end) = nullptr;
 
-    return i + 1;
+    int actualNum = i + 1;
+    // span 中使用计数加actualNum
+    spanObj->_useCount += actualNum;
+    return actualNum;
+}
+
+// 释放
+void CentralCache::ReleaseObjToSpan(void *ptr, size_t size)
+{
+    size_t index = SizeClass::Index(size);
+    std::unique_lock<std::mutex> lock(_spanList[index]._mtx);
+    while(ptr)
+    {
+        void* next = NextObj(ptr);
+        Span* span = PageCache::GetInStance()->MapObjToSpan(ptr);
+        
+        // 将ptr头插进span的freeList
+        NextObj(ptr) = span->_freeList;
+        span->_freeList = ptr;
+        span->_useCount--;
+
+        if(span->_useCount == 0)
+        {
+            span->_isUse = false;
+            _spanList[index].Erase(span);
+            span->_freeList = nullptr;
+            span->_next = nullptr;
+            span->_prev = nullptr;
+
+            lock.unlock();
+            {
+                std::unique_lock<std::mutex> lockpage(PageCache::GetInStance()->_mtx);
+                PageCache::GetInStance()->ReleaseSpanToPageCache(span);
+            }
+            lock.lock();
+        }
+
+        ptr = next;
+    }
 }

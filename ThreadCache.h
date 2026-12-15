@@ -10,9 +10,11 @@ public:
     void Deallocate(void *ptr, size_t size);
     // 从中心缓存获取内存
     void* FetchFromCentralCache(size_t index, size_t size);
+    // 处理自由链表过长
+    void ListTooLong(FreeList& freeList, size_t bytes);
 private:
     FreeList _freeList[N_FREE_LIST];   // 哈希桶
 };
 
 // 线程局部存储
-thread_local static ThreadCache* pThreadCache = nullptr;
+extern thread_local ThreadCache* pThreadCache;
