@@ -26,7 +26,8 @@ void* Allocate(size_t size)
             span = PageCache::GetInStance()->NewSpan(kPage);
             assert(span);
         }
-        span->_objSize = size;
+        span->_objSize = alignSize;
+        span->_isUse = true;
         
         void* ptr = (void*)(span->_pageId << PAGE_SHIFT);
         return ptr;
@@ -45,6 +46,7 @@ void DeAllocate(void* ptr)
         // 大于256KB还给page cache
         if(size > MAX_BYTES)
         {
+            span->_isUse = false;
             PageCache::GetInStance()->ReleaseSpanToPageCache(span);
             return;
         }

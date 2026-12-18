@@ -29,16 +29,15 @@ Span* CentralCache::GetOneSpan(SpanList& spanList, size_t size)
 
     // 没有非空Span
     Span* span = nullptr;
+
     {    
         std::unique_lock<std::mutex> lockPage(PageCache::_mtx);
-
         _mtx.unlock();
         span = PageCache::GetInStance()->NewSpan(SizeClass::NumMovePage(size));
-        _mtx.lock();
-
         spanList.PushFront(span);
         span->_isUse = true;
         span->_objSize = size;
+        _mtx.lock();
     }
 
     // 将span下的内存切割成链表
@@ -88,6 +87,22 @@ size_t CentralCache::FetchRangeObj(void*& start, void*& end, size_t batchNum, si
     NextObj(end) = nullptr;
 
     int actualNum = i + 1;
+
+    // 测试获取内存个数
+    #ifdef DEBUG_TEST
+    void* ptr1 = start;
+    int num = ptr1 == nullptr ? 0 : 1;
+    while(NextObj(ptr1) != nullptr)
+    {
+        ptr1 = NextObj(ptr1);
+        num++;
+    }
+    if(num != actualNum)
+    {
+        int x = 0;
+    }
+    #endif
+
     // span 中使用计数加actualNum
     spanObj->_useCount += actualNum;
     return actualNum;
@@ -110,7 +125,6 @@ void CentralCache::ReleaseObjToSpan(void *ptr, size_t size)
 
         if(span->_useCount == 0)
         {
-            span->_isUse = false;
             _spanList[index].Erase(span);
             span->_freeList = nullptr;
             span->_next = nullptr;
@@ -119,6 +133,7 @@ void CentralCache::ReleaseObjToSpan(void *ptr, size_t size)
             lock.unlock();
             {
                 std::unique_lock<std::mutex> lockpage(PageCache::GetInStance()->_mtx);
+                span->_isUse = false;
                 PageCache::GetInStance()->ReleaseSpanToPageCache(span);
             }
             lock.lock();

@@ -4,6 +4,9 @@
 #include <cassert>
 #include <stddef.h>
 #include <unordered_map>
+#include <vector>
+#include <iostream>
+#include <cstring>
 
 // 哈希桶数量
 static const int N_FREE_LIST = 209;
@@ -16,6 +19,13 @@ static const size_t group_array[] = {
     0, 16, 72, 128, 184
 };
 
+#if defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__) || defined(_LP64)
+    // 64 位平台
+    #define SYS64
+#else
+    // 32 位平台
+    #define SYS32
+#endif
 
 #ifdef _WIN32
     #define WIN32_LEAN_AND_MEAN
@@ -166,4 +176,3 @@ private:
 public:
     std::mutex _mtx;
 };
-
