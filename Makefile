@@ -1,38 +1,52 @@
-# Makefile - 放在项目根目录
-CXX := g++
-CXXFLAGS := -std=c++17 -O2 -g -Wall -Wextra
-INCLUDES := -I. -Itest
+# 编译器与编译选项
+CXX      := g++
+CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -I./src
+AR       := ar
+ARFLAGS  := rcs
 
-# 源文件
-COMMON_SRCS := CentralCache.cpp Common.cpp ConcurrenPool.cpp PageCache.cpp ThreadCache.cpp
-BENCHMARK_SRC := test/Benchmark.cc
+# 输出目录
+OUT_DIR      := output
+OUT_LIB_DIR  := $(OUT_DIR)/lib
+OUT_INC_DIR  := $(OUT_DIR)/include
 
-# 目标可执行文件
-TARGET := test/BenchmarkTest
+# 静态库名称
+TARGET   := $(OUT_LIB_DIR)/libmempool.a
 
-# 目标文件
-OBJS := $(COMMON_SRCS:.cpp=.o) $(BENCHMARK_SRC:.cc=.o)
+# 源文件与目标文件
+SRCS := \
+    src/CentralCache.cpp \
+    src/Common.cpp \
+    src/ConcurrenPool.cpp \
+    src/PageCache.cpp \
+    src/ThreadCache.cpp
 
-# 头文件依赖（所有 .h/.hpp 变更都会触发重新编译）
-HEADERS := $(wildcard *.h *.hpp)
+OBJS := $(SRCS:.cpp=.o)
 
-.PHONY: all clean test
+# 头文件
+HEADERS := $(wildcard src/*.h src/*.hpp)
 
-all: $(TARGET)
+# 默认目标
+all: dirs $(TARGET) headers
 
+# 创建输出目录
+dirs:
+	mkdir -p $(OUT_LIB_DIR) $(OUT_INC_DIR)
+
+# 链接静态库
 $(TARGET): $(OBJS)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+	$(AR) $(ARFLAGS) $@ $^
 
-# .cpp 编译规则
-%.o: %.cpp $(HEADERS)
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+# 编译每个 .cpp 为 .o
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-# .cc 编译规则（test 目录下）
-%.o: %.cc $(HEADERS)
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+# 拷贝头文件到 output/include
+headers: dirs
+	cp -f $(HEADERS) $(OUT_INC_DIR)/
 
+# 清理编译产物
 clean:
 	rm -f $(OBJS) $(TARGET)
+	rm -rf $(OUT_DIR)
 
-test: $(TARGET)
-	./$(TARGET)
+.PHONY: all clean dirs headers
